@@ -67,36 +67,27 @@ for b in boletas:
     ):
         if info["cliente"]:
             st.caption(f"Cliente: {info['cliente']}")
+        faltantes = df.loc[~df["Está en Excel"], ["Código", "Descripción"]]
         if faltan:
-            st.error("No están en el Excel: " + ", ".join(df.loc[~df["Está en Excel"], "Código"]))
+            st.error(f"{faltan} código(s) de la boleta NO están en el Excel:")
+            st.dataframe(faltantes, hide_index=True, use_container_width=True)
         else:
             st.success("Todos los códigos de esta boleta están en el Excel.")
 
-        vista = df.copy()
-        vista["Está en Excel"] = vista["Está en Excel"].map({True: "✅ Sí", False: "❌ No"})
-        st.dataframe(
-            vista.style.apply(
-                lambda r: ["background-color: #ffd6d6" if "No" in r["Está en Excel"] else ""] * len(r),
-                axis=1,
-            ),
-            hide_index=True,
-            use_container_width=True,
-        )
-
-    df.insert(0, "Boleta", titulo)
-    todos.append(df)
+    faltantes.insert(0, "Boleta", titulo)
+    todos.append(faltantes)
 
 # ---------- Descarga ----------
 if todos:
     res = pd.concat(todos, ignore_index=True)
-    res["Está en Excel"] = res["Está en Excel"].map({True: "Sí", False: "No"})
+    if res.empty:
+        st.stop()
     buf = io.BytesIO()
     with pd.ExcelWriter(buf, engine="openpyxl") as w:
-        res.to_excel(w, index=False, sheet_name="Resultado")
-        res[res["Está en Excel"] == "No"].to_excel(w, index=False, sheet_name="Faltantes")
+        res.to_excel(w, index=False, sheet_name="Faltantes")
     st.download_button(
-        "⬇️ Descargar resultado (Excel)",
+        "⬇️ Descargar faltantes (Excel)",
         buf.getvalue(),
-        file_name="resultado_comparacion.xlsx",
+        file_name="codigos_faltantes.xlsx",
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )

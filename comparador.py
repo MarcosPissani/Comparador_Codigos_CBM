@@ -13,7 +13,9 @@ def normalizar(codigo: str, ignorar_simbolos: bool = False) -> str:
         return ""
     c = str(codigo).strip().upper()
     c = c.replace("–", "-").replace("—", "-").replace("−", "-")
-    c = re.sub(r"\s+", "", c)
+    # Quita TODOS los espacios, también los del medio ("124 623 45-f" -> "12462345-F"),
+    # incluidos espacios duros (\xa0), tabs y espacios invisibles de ancho cero.
+    c = re.sub(r"[\s​‌‍⁠﻿]+", "", c)
     if c.endswith(".0") and c[:-2].isdigit():  # números leídos como float por Excel
         c = c[:-2]
     if ignorar_simbolos:
@@ -59,10 +61,17 @@ def extraer_codigos_boleta(pdf_bytes: bytes) -> tuple[list[dict], dict]:
                 if any(w["text"].startswith("Total") for w in ws):
                     break
                 cod_words = [w for w in ws if w["x1"] <= limite_codigo + 2]
-                if not cod_words:
-                    continue  # línea de continuación de la descripción
-                codigo = "".join(w["text"] for w in cod_words)
                 resto = [w for w in ws if w["x0"] >= limite_codigo]
+                if not cod_words:
+                    # línea de continuación: se suma a la descripción del renglón anterior
+                    if filas and resto:
+                        extra = " ".join(
+                            w["text"] for w in resto
+                            if not (hdr_cant and w["x0"] >= hdr_cant["x0"] - 15)
+                        )
+                        filas[-1]["Descripción"] = (filas[-1]["Descripción"] + " " + extra).strip()
+                    continue
+                codigo = "".join(w["text"] for w in cod_words)
                 desc_words, cant = [], ""
                 for w in resto:
                     if hdr_cant and w["x0"] >= hdr_cant["x0"] - 15:
